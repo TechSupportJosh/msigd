@@ -70,11 +70,12 @@ enum series_t
 	MAG251RX       = 0x00080000,
 	MAG274QRX      = 0x00100000, // enable in master once feedback received
 	MD272QP        = 0x00200000, // enable in master once feedback received
+	MAG274QRFQDE2  = 0x00400000, // MAG274QRF-QD E2 - like FW.020, no serial
 	QUERYONLY      = 0x01000000,
 	UNKNOWN        = 0x02000000,
 
 	MAG241GRP      = MAG241C | MAG241CR | MAG271CR,
-	MAG274GRP      = MAG274QRFQD | MAG274QRFQD16 | MAG274QRFQD20 | MAG274R,
+	MAG274GRP      = MAG274QRFQD | MAG274QRFQD16 | MAG274QRFQD20 | MAG274QRFQDE2 | MAG274R,
 	MAG272GRP      = MAG272 | MAG272CQR | MAG272QP | MAG272QR,
 
 	MAG     = MAG321CURV | MAG321CQR | MAG272GRP | MAG271CQR | MAG241GRP | MAG274GRP,
@@ -85,6 +86,23 @@ enum series_t
 
 	ALL     = MAG | PS341WU | MPG | QUERYONLY | MAG321QR | MPG27CQ | MAG251RX | MAG274QRX | MD272QP,
 };
+
+static std::string escape_id(const std::string &s)
+{
+	std::string r;
+	char buf[8];
+	for (unsigned char c : s)
+	{
+		if (c >= 0x20 && c < 0x7f)
+			r += static_cast<char>(c);
+		else
+		{
+			snprintf(buf, sizeof(buf), "\\x%02x", c);
+			r += buf;
+		}
+	}
+	return r;
+}
 
 static series_t operator | (series_t a, series_t b)
 {
@@ -147,6 +165,7 @@ static std::vector<identity_t> known_models =
 	{ MAG274QRFQD,       "00e", "V43", "MAG274QRF-QD FW.011", LT_MYSTIC_OPTIX },        // MAG274QRF-QD FW.011
 	{ MAG274QRFQD16,     "00e", "V48", "MAG274QRF-QD FW.015/FW.016", LT_MYSTIC_OPTIX }, // MAG274QRF-QD FW.015/FW.016
 	{ MAG274QRFQD20,     "00e", "V56", "MAG274QRF-QD FW.020", LT_MYSTIC_OPTIX },		// MAG274QRF-QD FW.020
+	{ MAG274QRFQDE2,     "00\x9a", "V56", "MAG274QRF-QD E2", LT_MYSTIC_OPTIX },	// MAG274QRF-QD E2 - assumed same as FW.020
 	{ PS341WU,           "00?", "V06", "PS341WU", LT_NONE },
 	{ MAG274QRX,         "00|", "V43", "MAG274QRX", LT_MYSTIC_OPTIX, true },
 	{ MD272QP,           "00\x85", "V51", "MD272QP", LT_NONE },                    // MAG274QRF-QD FW.011
@@ -441,7 +460,7 @@ struct setting_t
 			if (idx != val.size())
 				return "";
 			char buf[100];
-			std::snprintf(buf, 100, "%u", v);
+			snprintf(buf, 100, "%u", v);
 			return buf;
 		}
 		else if (m_enc == ENC_STRINGINT)
@@ -592,7 +611,7 @@ static std::vector<setting_t *> settings(
 	new setting_t(MAG274QRFQD16,
 										   "00120", "mode", {"user", "fps", "racing", "rts", "rpg", "mode5", "mode6", "mode7", "mode8", "mode9", "user", "reader", "cinema",
 	    "office", "srgb", "adobe_rgb", "dci_p3"}), //New moded added to FW.015
-	new setting_t(MAG274QRFQD20,
+	new setting_t(MAG274QRFQD20 | MAG274QRFQDE2,
 										   "00120", "mode", {"user", "fps", "racing", "rts", "rpg", "premium_color", "mode6", "mode7", "mode8", "mode9", "user", "reader", "cinema",
 	    "office", "srgb", "adobe_rgb", "dci_p3"}), //New mode "premium color" added to FW.020
 	new setting_t(MAG321CURV | MAG321CQR,  "00120", "mode", {"user", "fps", "racing", "rts", "rpg", "mode5", "mode6", "mode7", "mode8", "mode9", "user", "reader", "cinema", "designer"}),
@@ -600,13 +619,13 @@ static std::vector<setting_t *> settings(
 
 	new setting_t(PS341WU,                 "00120", "mode", {"-m0","-m1","-m2","-m3","-m4""-m5","-m6","-m7","-m8","-m9",
 		"user", "adobe_rgb", "dci_p3", "srgb", "hdr", "cinema", "reader", "bw", "dicom", "eyecare", "cal1", "cal2", "cal3"}),
-	new setting_t(ALL,                     "00130", "serial"), // returns 13 blanks
+	new setting_t(static_cast<series_t>(ALL & ~MAG274QRFQDE2), "00130", "serial"), // returns 13 blanks, not supported on MAG274QRF-QD E2
 	new setting_t(ALL,                     "00170", "frequency"),   // returns 060
 	new setting_t(PS341WU, READ,           "00180", "quick_charge", {"off", "on"}),  // returns 56006 on MAG, 000 on PS341WU
 
 	new setting_t(MAG321CURV | MAG321CQR | MAG272GRP | MAG271CQR | MAG241GRP | MAG274QRFQD | MAG274QRFQD16 | MAG274R | MPG | MAG321QR | MAG251RX | MAG274QRX,
                                            "00200", "game_mode", {"user", "fps", "racing", "rts", "rpg"}),
-	new setting_t(MAG274QRFQD20,           "00200", "game_mode", {"user", "fps", "racing", "rts", "rpg", "premium_color"}),
+	new setting_t(MAG274QRFQD20 | MAG274QRFQDE2, "00200", "game_mode", {"user", "fps", "racing", "rts", "rpg", "premium_color"}),
 
 	new setting_t(MAG271CQR | MAG241GRP | MPG27CQ,
 		                                   "00210", "black_tuner", 0, 20, -100),
@@ -675,7 +694,7 @@ static std::vector<setting_t *> settings(
 										   "002;0", "night_vision", {"off", "normal", "strong", "strongest", "ai"}),
 	new setting_t(MAG272GRP | MAG251RX,    "00300", "pro_mode", {"user", "reader", "cinema", "designer", "HDR"}),
 	new setting_t(MAG274QRFQD,             "00300", "pro_mode", {"user", "reader", "cinema", "office"}),
-	new setting_t(MAG274QRFQD16 | MAG274QRFQD20,          
+	new setting_t(MAG274QRFQD16 | MAG274QRFQD20 | MAG274QRFQDE2,
 	                                       "00300", "pro_mode", {"user", "reader", "cinema", "office", "srgb", "adobe_rgb", "dci_p3"}),
 	new setting_t(MAG321CURV | MAG321CQR | MAG271CQR | MAG241GRP | MPG341CQR | MPG27CQ | MAG274R,
 		                                   "00300", "pro_mode", {"user", "reader", "cinema", "designer"}),
@@ -771,7 +790,7 @@ static std::vector<setting_t *> settings(
 
 	new setting_t(MPG273CQR | MAG321QR | MAG274GRP | MAG251RX | MAG274QRX | MD272QP,
 			                               "00880", "power_button", {"off", "standby"}),
-	new setting_t(MPG273CQR | MAG321QR | MAG274QRFQD | MAG274QRFQD16 | MAG274QRFQD20 | MAG274QRX | MD272QP,
+	new setting_t(MPG273CQR | MAG321QR | MAG274QRFQD | MAG274QRFQD16 | MAG274QRFQD20 | MAG274QRFQDE2 | MAG274QRX | MD272QP,
 		                                   "008:0", "hdmi_cec", {"off", "on"}),
 	new setting_t(MPG273CQR,               "008<0", "ambient_brightness", {"off", "auto", "custom"}),
 	//new setting_t(MPG273CQR,                  "008<1", "test1"), // auto-brightness copy?
@@ -1706,7 +1725,7 @@ int main (int argc, char **argv)
 
 			if (series.series == UNKNOWN)
 			{
-				eprintf("Unexpected id combination <%s><%s>\n", s140, s150);
+				eprintf("Unexpected id combination <%s><%s>\n", escape_id(s140), escape_id(s150));
 				notify = true;
 			}
 		}
@@ -1741,8 +1760,8 @@ int main (int argc, char **argv)
 			pprintf("LED support:    %s\n",     leds);
 			if (debug)
 			{
-				pprintf("s140:           <%s>\n", s140);
-				pprintf("s150:           <%s>\n", s150);
+				pprintf("s140:           <%s>\n", escape_id(s140));
+				pprintf("s150:           <%s>\n", escape_id(s150));
 				usb.debug_cmd("\x01\xb0");
 				usb.debug_cmd("\x01\xb4");
 				// set after MSI app 20191206 0.0.2.23
